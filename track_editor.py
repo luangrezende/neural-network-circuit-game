@@ -1,5 +1,5 @@
 # Editor interativo de pista — clique para adicionar pontos, gera spline Catmull-Rom.
-# Exporta pista.json para uso no simulador.
+# Exporta track.json para uso no simulador.
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
@@ -64,7 +64,7 @@ def _angulo_seg(p1, p2):
 CANVAS_W, CANVAS_H = 50, 35   # espaco de coordenadas disponivel para desenhar
 SNAP_RADIUS = 0.8              # raio para remover ponto com clique direito
 
-PISTA_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pista.json')
+PISTA_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'track.json')
 
 class EditorPista:
     def __init__(self):
@@ -191,7 +191,7 @@ class EditorPista:
         self.nome_pista = text.strip() if text.strip() else 'Track 1'
 
     def _carregar_pista_json(self):
-        # Carrega pista.json se existir, restaurando pontos e largura.
+        # Carrega track.json se existir, restaurando pontos e largura.
         if not os.path.exists(PISTA_JSON_PATH):
             return
         try:
@@ -208,7 +208,7 @@ class EditorPista:
             self.nome_pista = pj.get('nome', 'Track 1')
             print(f'[editor] Track loaded: {len(self.pontos)} points, width {self.largura:.2f}')
         except Exception as e:
-            print(f'[editor] Warning: could not load pista.json: {e}')
+            print(f'[editor] Warning: could not load track.json: {e}')
 
     def _config_canvas(self):
         ax = self.ax

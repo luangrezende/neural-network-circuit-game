@@ -30,9 +30,9 @@ CONFIG = carregar_config()
 _COR = CONFIG['cores_ui']
 
 
-# --- Geometria do circuito (carregada de pista.json) ---
+# --- Geometria do circuito (carregada de track.json) ---
 
-_pista_json_path = _resource_path('pista.json')
+_pista_json_path = _resource_path('track.json')
 with open(_pista_json_path, 'r', encoding='utf-8') as _f:
     _pj = json.load(_f)
 
@@ -61,7 +61,7 @@ CONFIG.setdefault('linha_chegada', {}).update({
     'num_zebras': 14,
 })
 
-print(f'[pista.json] {len(_CTRL_CIRCUITO)} control points | width {_pj["largura_pista"]:.3f}')
+print(f'[track.json] {len(_CTRL_CIRCUITO)} control points | width {_pj["largura_pista"]:.3f}')
 
 
 def _catmull_rom(pts, n_seg=40):

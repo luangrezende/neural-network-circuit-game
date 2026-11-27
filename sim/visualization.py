@@ -16,7 +16,7 @@ from .track import (
     _TRACK_XLIM, _TRACK_YLIM, _NOME_PISTA,
     gerar_contornos_pista,
 )
-from .simulacao import SimuladorBase
+from .simulation import SimuladorBase
 
 
 class SimuladorAprendizado(SimuladorBase):

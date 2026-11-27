@@ -15,14 +15,14 @@ block_cipher = None
 # Bundle config and track data alongside the executable
 added_datas = [
     ('config.json', '.'),
-    ('pista.json',  '.'),
+    ('track.json',  '.'),
 ]
 
 # Collect matplotlib's bundled data (fonts, style sheets, etc.)
 added_datas += collect_data_files('matplotlib')
 
 a = Analysis(
-    ['rede_neural_jogo.py'],
+    ['main.py'],
     pathex=[],
     binaries=[],
     datas=added_datas,

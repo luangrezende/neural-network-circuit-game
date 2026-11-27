@@ -32,8 +32,7 @@ jobs:
 
       # ------------------------------------------------------------------ #
       # 3. Install runtime dependencies (CPU-only — no CUDA in the exe)
-      #    PyTorch is listed in requirements but is NOT used at runtime;
-      #    we skip it entirely to keep the exe small (~50 MB vs >2 GB).
+      #    Only NumPy and Matplotlib are needed at runtime.
       # ------------------------------------------------------------------ #
       - name: Install runtime dependencies
         run: |
