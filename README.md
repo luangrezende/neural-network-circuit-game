@@ -8,8 +8,8 @@ framework.
 
 ![Generations on Interlagos: car colours show where each network came from](docs/media/v2-interlagos.gif)
 
-*Interlagos, genetic algorithm. White cars survived from the last generation, teal ones are mutated copies, purple
-ones mix two parents and orange ones are brand new. The green car is the leader, and the panels below follow it.*
+*Interlagos, genetic algorithm. White cars survived from the last generation, blue ones are mutated copies, lilac
+ones mix two parents and orange ones are brand new. The yellow car is the leader, and the panels below follow it.*
 
 Every car is a small neural network reading seven distance sensors. The whole population drives at once; when the
 last car stops, each one gets a score and the chosen algorithm builds the next 80 networks from those scores. There
@@ -23,12 +23,18 @@ as a Windows executable; [issues](https://github.com/luangrezende/neural-network
 
 | On the track | Meaning |
 |---|---|
-| Car colour | Where its network came from (legend in the *Learning algorithm* panel) |
-| Green car with a ring | The leader right now. The bottom panels show its controls, rewards and network |
-| Coloured rays | The leader's 7 sensors: red when a wall is close, green when the way is clear |
-| Blue lines | The path of the best car in each of the last few generations, the newest brightest |
+| Car colour | Where its network came from: white kept or copied as is, blue mutated, lilac crossed from two parents, orange brand new. The legend with counts is in the algorithm panel |
+| Yellow car with a ring | The leader right now. The bottom panels show its controls and its network |
+| White rays | The leader's 7 sensors. The tip turns red when a wall is close |
+| White lines | The path of the best car in each of the last few generations, the newest brightest |
 | Faint red x | Every place a car has left the track so far. Hot spots are the hard corners |
 | 25% / 50% / 75% | How far around the lap a car has got. Small arrows show the driving direction |
+
+Scroll the mouse wheel over the track to zoom in where the pointer is, and press `0` to see the whole track again.
+The *follow the leader* button (or `f`) puts the camera on the leading car so you can watch it drive; scrolling
+while following changes how close the camera is.
+
+![The camera following the leader](docs/media/v2-follow.gif)
 
 When a generation ends, a box sums it up: how far the best car got, how many crashed or stalled, and what the
 algorithm did to build the next one. The chart at the bottom left tracks the best and average distance, in laps,
@@ -103,6 +109,8 @@ python main.py --track original --algo es --seed 3 --speed 4
 | `+` / `-` | Speed up or slow down (1x to 32x) |
 | `n` | Finish the current generation instantly |
 | `s` / `t` / `d` | Sensor rays, trails, crash marks on or off |
+| `f` | Follow the leader with the camera |
+| mouse wheel / `0` | Zoom in and out / whole track |
 | `h` | Help |
 | `q` | Quit |
 

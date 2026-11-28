@@ -25,6 +25,8 @@ rendering. `SimuladorBase` in `sim/simulation.py` runs a generation and scores e
 then returns the next 80 networks together with where each one came from, which the window uses to colour the
 cars. `SimuladorAprendizado` in `sim/visualization.py` adds the window: the track, trails and chart are drawn once
 per generation and kept as a background, and each frame only redraws the cars and live panels on top (blitting).
+While the camera follows the leader the track view moves every frame, so the track axes are redrawn each frame
+instead.
 Collision uses a precomputed distance field of the track, and the forward pass runs for all cars in one batched
 NumPy call.
 
@@ -72,7 +74,8 @@ All simulation parameters live in `config.json`:
 | `recompensas` | weights for centreline adherence, speed, lap progress |
 | `penalidades` | collision penalty, wrong-way penalty, slow-car penalty |
 | `visualizacao` | sensor rays on at start |
-| `cards`, `cores_ui`, `cores_origem` | panel sizes, colours, car colour per origin |
+| `tema`, `cores_origem` | window colours, car colour per origin |
+| `cores_ui` | track editor colours and the per-car event log |
 
 ## Tests
 
