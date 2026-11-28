@@ -9,7 +9,7 @@ framework.
 ![Generations on Interlagos: car colours show where each network came from](docs/media/v2-interlagos.gif)
 
 *Interlagos, genetic algorithm. White cars survived from the last generation, blue ones are mutated copies, lilac
-ones mix two parents and orange ones are brand new. The yellow car is the leader, and the panels below follow it.*
+ones mix two parents and orange ones are brand new. The green car is the leader, and the panels below follow it.*
 
 Every car is a small neural network reading seven distance sensors. The whole population drives at once; when the
 last car stops, each one gets a score and the chosen algorithm builds the next 80 networks from those scores. There
@@ -24,7 +24,7 @@ as a Windows executable; [issues](https://github.com/luangrezende/neural-network
 | On the track | Meaning |
 |---|---|
 | Car colour | Where its network came from: white kept or copied as is, blue mutated, lilac crossed from two parents, orange brand new. The legend with counts is in the algorithm panel |
-| Yellow car with a ring | The leader right now. The bottom panels show its controls and its network |
+| Green car with a ring | The leader right now. The bottom panels show its controls and its network |
 | White rays | The leader's 7 sensors. The tip turns red when a wall is close |
 | White lines | The path of the best car in each of the last few generations, the newest brightest |
 | Faint red x | Every place a car has left the track so far. Hot spots are the hard corners |

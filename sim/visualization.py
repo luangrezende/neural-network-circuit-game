@@ -566,7 +566,7 @@ class SimuladorAprendizado(SimuladorBase):
         dx, ha = (-16, 'right') if fx > 0.7 else (16, 'left')
         dy, va = (-14, 'top') if fy > 0.75 else (14, 'bottom')
         tag = ax.annotate(f'leader  {onde}', (c.x, c.y), xytext=(dx, dy), textcoords='offset points',
-                          ha=ha, va=va, fontsize=8.5, fontweight='bold', color=T['tinta'], zorder=31,
+                          ha=ha, va=va, fontsize=8.5, fontweight='bold', color=T['sobre_lider'], zorder=31,
                           bbox=dict(boxstyle='square,pad=0.3', facecolor=T['lider'], edgecolor='none'))
         ax.draw_artist(tag)
         tag.remove()
