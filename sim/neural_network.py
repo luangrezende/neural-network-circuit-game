@@ -1,8 +1,15 @@
 import numpy as np
 
 
+def _sigmoid(x):
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -500, 500)))
+
+
 class RedeNeuralCarrinho:
-    # Arquitetura: 8 entradas → 14 neurônios ocultos → 2 saídas (virar, acelerar)
+    """8 entradas (7 sensores + velocidade) -> 14 ocultos -> 2 saídas (volante, acelerador).
+
+    Não há treino por gradiente: os pesos só mudam por cópia, crossover e mutação.
+    """
 
     def __init__(self):
         self.W1 = np.random.randn(8, 14) * 0.5
@@ -10,29 +17,26 @@ class RedeNeuralCarrinho:
         self.W2 = np.random.randn(14, 2) * 0.5
         self.b2 = np.zeros(2)
 
-    @staticmethod
-    def _sigmoid(x):
-        return 1.0 / (1.0 + np.exp(-np.clip(x, -500, 500)))
-
-    def decidir_acao(self, sensores):
-        a1 = self._sigmoid(sensores @ self.W1 + self.b1)
-        a2 = self._sigmoid(a1 @ self.W2 + self.b2)
-        return np.array([(a2[0] - 0.5) * 2.0, a2[1]])
+    def ativacoes(self, sensores):
+        """Camada oculta e saída cruas, usadas pelo painel que desenha a rede."""
+        oculta = _sigmoid(sensores @ self.W1 + self.b1)
+        saida = _sigmoid(oculta @ self.W2 + self.b2)
+        return oculta, saida
 
     @staticmethod
-    def forward_batch(redes, sensor_matrix):
-        # Forward pass vetorizado para N carros simultaneamente.
+    def forward_batch(redes, sensores):
+        """Decide a ação de N carros de uma vez. sensores: (N, 8). Retorna (N, 2)."""
         W1 = np.stack([r.W1 for r in redes])
         b1 = np.stack([r.b1 for r in redes])
         W2 = np.stack([r.W2 for r in redes])
         b2 = np.stack([r.b2 for r in redes])
 
-        a1 = 1.0 / (1.0 + np.exp(-np.clip(np.einsum('ni,nij->nj', sensor_matrix, W1) + b1, -500, 500)))
-        a2 = 1.0 / (1.0 + np.exp(-np.clip(np.einsum('ni,nij->nj', a1, W2) + b2, -500, 500)))
+        oculta = _sigmoid(np.einsum('ni,nij->nj', sensores, W1) + b1)
+        saida = _sigmoid(np.einsum('ni,nij->nj', oculta, W2) + b2)
 
         acoes = np.empty((len(redes), 2), dtype=np.float64)
-        acoes[:, 0] = (a2[:, 0] - 0.5) * 2.0  # virar:    -1 (esquerda) a +1 (direita)
-        acoes[:, 1] = a2[:, 1]                  # acelerar:  0 (freio)   a  1 (gás)
+        acoes[:, 0] = (saida[:, 0] - 0.5) * 2.0  # volante: -1 esquerda, +1 direita
+        acoes[:, 1] = saida[:, 1]  # acelerador: acima de 0,5 acelera, abaixo freia
         return acoes
 
     def mutar(self, taxa=0.1):
@@ -41,11 +45,25 @@ class RedeNeuralCarrinho:
             setattr(self, attr, mat + np.random.randn(*mat.shape) * taxa)
 
     def crossover(self, outro):
+        """Crossover uniforme: cada peso vem de um dos dois pais, sorteado."""
         for attr in ('W1', 'b1', 'W2', 'b2'):
             a = getattr(self, attr)
             b = getattr(outro, attr)
             mask = np.random.rand(*a.shape) > 0.5
             setattr(self, attr, np.where(mask, a, b))
+
+    def para_vetor(self):
+        """Todos os 156 pesos num vetor só, na ordem W1, b1, W2, b2."""
+        return np.concatenate([self.W1.ravel(), self.b1, self.W2.ravel(), self.b2])
+
+    @classmethod
+    def de_vetor(cls, v):
+        rede = cls.__new__(cls)
+        rede.W1 = v[:112].reshape(8, 14).copy()
+        rede.b1 = v[112:126].copy()
+        rede.W2 = v[126:154].reshape(14, 2).copy()
+        rede.b2 = v[154:156].copy()
+        return rede
 
     def copiar_de(self, outra_rede):
         self.W1 = outra_rede.W1.copy()

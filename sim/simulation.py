@@ -1,24 +1,38 @@
-# Motor de simulação sem nenhuma dependência de UI.
-# SimuladorBase gerencia o loop de treinamento com algoritmo genético.
+"""Loop de treino, sem nenhuma dependência de interface.
 
-import numpy as np
+Cada geração: os 80 carros dirigem ao mesmo tempo até todos morrerem (ou um completar as voltas do objetivo),
+cada um recebe uma nota e o algoritmo escolhido (sim/algorithms.py) monta a geração seguinte.
+"""
+
 import json
 import os
+from collections import Counter, deque
+
+import numpy as np
 
 from .track import (
     CONFIG, _COR, _CENTERLINE,
     CarrinhoIA, calcular_tangente_pista,
 )
+from .algorithms import ALGORITMOS
 from .neural_network import RedeNeuralCarrinho
+
+# O alvo de tempo de volta muda durante o treino (vira o recorde atual). Guardado aqui para
+# que cada simulador novo no mesmo processo comece do valor do config.json.
+_TARGET_FRAMES_INICIAL = CONFIG['recompensas']['target_frames_volta']
+
 
 
 class SimuladorBase:
 
-    def __init__(self):
+    def __init__(self, algoritmo='genetico'):
+        CONFIG['recompensas']['target_frames_volta'] = _TARGET_FRAMES_INICIAL
+        self.algoritmo = ALGORITMOS[algoritmo]()
         self.populacao_size = CONFIG['simulacao']['populacao']
         self.carrinhos = [CarrinhoIA(i, self.populacao_size)
                        for i in range(self.populacao_size)]
-        self.cerebros = [RedeNeuralCarrinho() for _ in range(self.populacao_size)]
+        # origens: (tipo, índices dos pais na geração anterior) de cada rede, para colorir os carros
+        self.cerebros, self.origens = self.algoritmo.populacao_inicial(self.populacao_size)
 
         self.geracao = 0
         self.frame_atual = 0
@@ -31,18 +45,34 @@ class SimuladorBase:
         self.gens_sem_melhora = 0
         self._melhor_fitness_ultimo = 0
         self._record_cl_index = 0
-        self.taxa_mutacao_atual = 0.5
-        self.modo_mutacao = 'explore'
+        self.taxa_mutacao_atual = None
+        self.modo_mutacao = 'start'
         self.avg_laps_gen = 0.0
         self.parar_animacao = False
+
+        # Distância percorrida em voltas (1.0 = uma volta) pelo melhor carro e na média
+        self.historico_dist_melhor = []
+        self.historico_dist_media = []
+        self.primeira_volta_geracao = None
+        # Caminho do melhor carro das últimas gerações e onde os carros saíram da pista
+        self.trilhas = deque(maxlen=8)
+        self.batidas = deque(maxlen=6000)
+        self.resumo_geracao = None
 
     def iniciar_tentativa(self):
         for c in self.carrinhos:
             c.reset()
         self.frame_atual = 0
 
+    def rodar_tentativa(self, max_frames=6000):
+        """Roda uma geração inteira sem desenhar nada."""
+        self.iniciar_tentativa()
+        for _ in range(max_frames):
+            if self.simular_frame():
+                return
+
     def simular_frame(self) -> bool:
-        """Avança um frame. Retorna True quando a tentativa termina."""
+        """Avança um passo. Retorna True quando a tentativa termina."""
         cfg_sim = CONFIG['simulacao']
         rec = CONFIG['recompensas']
         pen_cfg = CONFIG['penalidades']
@@ -74,7 +104,6 @@ class SimuladorBase:
             sobreviventes_idx.append(i)
             sobreviventes_sens.append(sensores)
 
-        # Forward pass vetorizado para todos os sobreviventes ao mesmo tempo
         if sobreviventes_idx:
             sensor_matrix = np.stack(sobreviventes_sens)
             redes_vivas = [self.cerebros[i] for i in sobreviventes_idx]
@@ -98,7 +127,6 @@ class SimuladorBase:
         return vivos == 0
 
     def _checar_contramao(self, carrinho, pen_cfg):
-        """Detecta se o carro está andando na direção errada e aplica penalidade."""
         rad = np.radians(carrinho.angulo)
         vel_dir = np.array([np.cos(rad), np.sin(rad)])
         tang = calcular_tangente_pista(carrinho.x, carrinho.y)
@@ -116,7 +144,7 @@ class SimuladorBase:
                     carrinho.eventos.append(('Freeze Wrong way!', _COR['amarelo']))
 
     def _checar_estagnacao(self, carrinho, cfg_sim) -> bool:
-        """Mata o carro se não houve progresso na centerline. Retorna True se eliminou."""
+        """Elimina o carro que não avançou na linha central dentro da janela. True se eliminou."""
         carrinho.frames_checkpoint += 1
         if carrinho.frames_checkpoint < cfg_sim['frames_sem_progresso']:
             return False
@@ -133,7 +161,7 @@ class SimuladorBase:
         return False
 
     def _recompensa_sensores(self, carrinho, sensores, rec, pen_cfg):
-        """Recompensa por estar no centro e penaliza por parede muito próxima."""
+        """Bônus por manter distância das paredes; depois da 1ª volta, multa por raspar nelas."""
         vel_norm = carrinho.velocidade / CONFIG['carros']['velocidade_max']
         min_sensor = float(sensores[:7].min())
         carrinho.pontos_acumulados += min_sensor * vel_norm * rec['peso_centro']
@@ -148,6 +176,8 @@ class SimuladorBase:
                 carrinho.eventos.append((f'-{pen_val:.2f} Wall!', _COR['vermelho']))
 
     def _atualizar_record_volta(self, carrinho):
+        if carrinho.estado_frame.get('volta') and self.primeira_volta_geracao is None:
+            self.primeira_volta_geracao = self.geracao + 1
         if carrinho.estado_frame.get('volta') and carrinho.melhor_tempo_volta is not None:
             if (self.record_global_volta is None
                     or carrinho.melhor_tempo_volta < self.record_global_volta):
@@ -156,7 +186,6 @@ class SimuladorBase:
                 CONFIG['recompensas']['target_frames_volta'] = self.record_global_volta
 
     def _atualizar_progresso_cl(self, carrinho, rec, cl_total):
-        """Adiciona pontos conforme o carro avança na centerline."""
         dists2 = (_CENTERLINE[:, 0] - carrinho.x)**2 + (_CENTERLINE[:, 1] - carrinho.y)**2
         cl_idx = int(np.argmin(dists2))
         prev_cl = carrinho.max_cl_index % cl_total
@@ -173,8 +202,9 @@ class SimuladorBase:
                 carrinho.eventos.append((f'+{pts:.0f} Progress', _COR['verde']))
 
     def evoluir_geracao(self):
-        """Seleciona, cruza e muta para a próxima geração."""
+        """Dá a nota de cada carro e monta a próxima geração a partir dos melhores."""
         fitness = self._calcular_fitness()
+        self._registrar_geracao(fitness)
         melhor  = max(fitness)
         media   = float(np.mean(fitness))
 
@@ -203,16 +233,37 @@ class SimuladorBase:
                 self.record_global_volta = melhor_gen
                 self.record_global_volta_geracao = self.geracao + 1
 
-        taxa, n_rand, top_n, modo = self._params_mutacao()
-        self.taxa_mutacao_atual = taxa
-        self.modo_mutacao = modo
-
-        melhores = np.argsort(fitness)[::-1][:top_n]
-        self.cerebros = self._construir_nova_geracao(melhores, taxa, n_rand)
+        self.cerebros, self.origens, info = self.algoritmo.proxima_geracao(self, np.asarray(fitness))
+        self.taxa_mutacao_atual = info.get('taxa')
+        self.modo_mutacao = info.get('modo', '')
+        self.resumo_geracao.update(info, origens=Counter(tipo for tipo, _ in self.origens))
         self.geracao += 1
 
+    def _registrar_geracao(self, fitness):
+        cl_total = len(_CENTERLINE)
+        dist = [c.max_cl_index / cl_total for c in self.carrinhos]
+        self.historico_dist_melhor.append(max(dist))
+        self.historico_dist_media.append(float(np.mean(dist)))
+
+        voltas = max(c.voltas_completas for c in self.carrinhos)
+
+        melhor = self.carrinhos[int(np.argmax(fitness))]
+        self.trilhas.append((self.geracao + 1,
+                             np.array(melhor.trajetoria_x[::2]),
+                             np.array(melhor.trajetoria_y[::2])))
+        for c in self.carrinhos:
+            if c.motivo_morte == 'Off track':
+                self.batidas.append((c.x, c.y))
+
+        self.resumo_geracao = {
+            'geracao': self.geracao + 1,
+            'dist_melhor': max(dist),
+            'voltas': voltas,
+            'mortes': Counter(c.motivo_morte for c in self.carrinhos if c.motivo_morte),
+        }
+
     def _calcular_fitness(self):
-        """Ajusta o fitness bruto pelo tempo de volta para premiar velocidade."""
+        """Pontos acumulados x (recorde / melhor volta do carro), limitado entre 0,4 e 2,5."""
         fitness = [c.pontos_acumulados for c in self.carrinhos]
         target = self.record_global_volta or CONFIG['recompensas']['target_frames_volta']
         for i, c in enumerate(self.carrinhos):
@@ -221,51 +272,7 @@ class SimuladorBase:
                 fitness[i] *= max(0.4, min(2.5, fator))
         return fitness
 
-    def _params_mutacao(self):
-        """Retorna (taxa, n_aleatorios, top_n, modo) de acordo com a estagnação atual."""
-        stag = self.gens_sem_melhora
-        cfg = CONFIG['simulacao']
-        top_n = cfg['top_sobreviventes']
-        n_pad = cfg['novos_aleatorios_por_geracao']
-
-        if stag >= 60:  return 0.50, 15, 8, 'CRITICAL'
-        if stag >= 30:  return 0.38, min(12, self.populacao_size // 4), 6, 'plateau'
-        if stag >= 15:  return 0.28, n_pad, top_n, 'shake'
-        if self.geracao < 10: return 0.40, n_pad, top_n, 'explore'
-        if self.geracao < 30: return 0.28, n_pad, top_n, 'normal'
-        return 0.18, n_pad, top_n, 'fine'
-
-    def _construir_nova_geracao(self, melhores, taxa, n_rand):
-        """Elitismo + novos aleatórios + filhos por crossover e mutação."""
-        novos = []
-        n_pais = max(2, len(melhores))
-
-        for idx in melhores:
-            copia = RedeNeuralCarrinho()
-            copia.copiar_de(self.cerebros[idx])
-            novos.append(copia)
-
-        for _ in range(n_rand):
-            novos.append(RedeNeuralCarrinho())
-
-        while len(novos) < self.populacao_size:
-            pai = melhores[np.random.randint(0, min(n_pais, len(melhores)))]
-            filho = RedeNeuralCarrinho()
-            filho.copiar_de(self.cerebros[pai])
-
-            if np.random.rand() < 0.5 and len(melhores) >= 2:
-                outro = melhores[np.random.randint(0, min(n_pais, len(melhores)))]
-                while outro == pai and len(melhores) > 1:
-                    outro = melhores[np.random.randint(0, min(n_pais, len(melhores)))]
-                filho.crossover(self.cerebros[outro])
-
-            filho.mutar(taxa)
-            novos.append(filho)
-
-        return novos
-
     def _salvar_resultados(self):
-        """Salva estatísticas e pesos da rede vencedora em resultados.json."""
         from datetime import datetime
         venc  = self.carrinhos[self.vencedor]
         rede  = self.cerebros[self.vencedor]
@@ -276,6 +283,8 @@ class SimuladorBase:
             'record_melhor_volta_frames':  self.record_global_volta,
             'carro_vencedor':              self.vencedor + 1,
             'pontos_vencedor':             float(venc.pontos_acumulados),
+            'semente':                     getattr(self, 'semente', None),
+            'algoritmo':                   self.algoritmo.chave,
             'rede_neural': {
                 'W1': rede.W1.tolist(),
                 'b1': rede.b1.tolist(),
