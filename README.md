@@ -6,6 +6,20 @@ Watch 80 cars learn to drive a track you draw, evolved by a
 [genetic algorithm](https://en.wikipedia.org/wiki/Neuroevolution) in about 2,000 lines of Python and NumPy, with no
 deep-learning framework.
 
+![The first 14 generations at 2x speed: most cars crash, and each generation gets a little further](docs/media/learning.gif)
+
+*The first 14 generations, at 2x speed. Most cars crash early, and each generation gets a little further.*
+
+![Generation 15: the best car completes a lap](docs/media/trained-lap.gif)
+
+*Generation 15, real speed: the best car drives a full lap. The panels below show what its network sees and decides.*
+
+The full run, from the first crash to 10 laps in a row (3 minutes, recorded from the simulator with no edits):
+
+https://github.com/user-attachments/assets/612d0f63-9c42-4834-b19b-47b896ad1a90
+
+Also on [YouTube](https://youtu.be/fAmDnta6Xns).
+
 Each generation, the whole population drives the circuit at once. Every car is a small neural network reading seven
 distance sensors; the best drivers survive, are crossed and mutated, and the next generation tries again. No
 backpropagation: the weights only change through evolution. It runs in real time in a Matplotlib window, with live
