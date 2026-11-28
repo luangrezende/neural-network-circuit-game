@@ -47,24 +47,33 @@
     "incremento_limiar_devagar": 0.05
   },
   "visualizacao": {
-    "mostrar_sensores": false
+    "mostrar_sensores": true
   },
-  "cards": {
-    "wspace": 0.15,
-    "size_grafico": 1.7,
-    "size_info": 0.72,
-    "size_comandos": 0.63,
-    "size_eventos": 0.8,
-    "size_rede_neural": 1.0
+  "tema": {
+    "fundo": "#EEECE7",
+    "asfalto": "#2F3237",
+    "tinta": "#1C1F23",
+    "texto2": "#5B6068",
+    "texto3": "#8A8F96",
+    "linha": "#D9D5CC",
+    "lider": "#FFC21A",
+    "batida": "#E5484D",
+    "trilha": "#FFFFFF",
+    "alerta": "#C2410C",
+    "gas": "#2F9E44",
+    "freio": "#E5484D",
+    "peso_pos": "#2F6FEB",
+    "peso_neg": "#E5484D",
+    "zebra": ["#FFFFFF", "#1C1F23"]
   },
   "cores_origem": {
-    "sobrevivente": "#e8ecf1",
-    "campeao": "#e8ecf1",
-    "centro": "#e8ecf1",
-    "mutado": "#488E97",
-    "ruido": "#488E97",
-    "cruzado": "#b07fe0",
-    "aleatorio": "#e0893c"
+    "sobrevivente": "#FFFFFF",
+    "campeao": "#FFFFFF",
+    "centro": "#FFFFFF",
+    "mutado": "#5BC0EB",
+    "ruido": "#5BC0EB",
+    "cruzado": "#C4A3F5",
+    "aleatorio": "#F2955E"
   },
   "cores_ui": {
     "branco": "#e8ecf1",
@@ -85,7 +94,6 @@
     "cor_melhor": "#7BFF00",
     "cor_ponto_controle": "#c9a84c",
     "cores_sensores": ["#c05c5c", "#c9a84c", "#4db389"],
-    "cor_trilha": "#5aa9e6",
     "editor_fundo": "#0d1520",
     "editor_grama": "#0d1520",
     "editor_tick": "#5a6a7a",
