@@ -1,17 +1,19 @@
-# Geometria do circuito, SDF, fisica dos carros e entidades da simulação.
-# Este módulo não tem nenhuma dependência de UI ou renderização.
+"""Geometria da pista, campo de distância para colisão e a física de cada carro.
 
-import sys
-import numpy as np
+Sem nada de interface. A pista é lida uma vez, na importação: o arquivo vem da variável de ambiente
+NNCG_TRACK (o main.py preenche a partir de --track) ou, sem ela, de tracks/interlagos.json.
+"""
+
 import json
 import os
+import sys
 from collections import deque
+
+import numpy as np
 
 
 def _resource_path(relative_path: str) -> str:
-    """Retorna o caminho absoluto de um arquivo de recurso.
-    Funciona tanto no ambiente de desenvolvimento quanto em builds PyInstaller.
-    """
+    """Caminho de um arquivo do projeto, rodando do código-fonte ou do executável do PyInstaller."""
     if hasattr(sys, '_MEIPASS'):
         base = sys._MEIPASS
     else:
@@ -19,8 +21,17 @@ def _resource_path(relative_path: str) -> str:
     return os.path.join(base, relative_path)
 
 
+PISTA_PADRAO = 'interlagos'
+
+
+def caminho_pista(nome_ou_caminho: str) -> str:
+    """'interlagos' vira tracks/interlagos.json; um caminho de arquivo é usado como está."""
+    if os.path.isfile(nome_ou_caminho):
+        return os.path.abspath(nome_ou_caminho)
+    return _resource_path(os.path.join('tracks', f'{nome_ou_caminho}.json'))
+
+
 def carregar_config():
-    """Carrega configurações do arquivo config.json"""
     config_path = _resource_path('config.json')
     with open(config_path, 'r', encoding='utf-8') as f:
         return json.load(f)
@@ -30,14 +41,13 @@ CONFIG = carregar_config()
 _COR = CONFIG['cores_ui']
 
 
-# --- Geometria do circuito (carregada de track.json) ---
-
-_pista_json_path = _resource_path('track.json')
+_pista_json_path = caminho_pista(os.environ.get('NNCG_TRACK', PISTA_PADRAO))
 with open(_pista_json_path, 'r', encoding='utf-8') as _f:
     _pj = json.load(_f)
 
 _CTRL_CIRCUITO = np.array(_pj['pontos_controle'])
 _NOME_PISTA = _pj.get('nome', 'Track')
+_PONTOS_POR_SEGMENTO = int(_pj.get('pontos_por_segmento', 40))
 CONFIG.setdefault('pista', {})['largura_pista'] = _pj['largura_pista']
 
 _larg = _pj['largada']
@@ -61,12 +71,11 @@ CONFIG.setdefault('linha_chegada', {}).update({
     'num_zebras': 14,
 })
 
-print(f'[track.json] {len(_CTRL_CIRCUITO)} control points | width {_pj["largura_pista"]:.3f}')
 
 
 def _catmull_rom(pts, n_seg=40):
-    """Gera poligonal suavizada (Catmull-Rom) atraves dos pontos de controle."""
-    n = len(pts) - 1   # pts[0] == pts[-1] — circuito fechado
+    """Curva suave (Catmull-Rom) passando pelos pontos de controle. pts[0] == pts[-1]."""
+    n = len(pts) - 1
     ts = np.linspace(0, 1, n_seg, endpoint=False)
     tt = ts * ts;  ttt = tt * ts
     result = []
@@ -85,19 +94,19 @@ def _catmull_rom(pts, n_seg=40):
     return np.vstack(result)   # (n * n_seg, 2)
 
 
-# Centerline pre-computada
-_CENTERLINE = _catmull_rom(_CTRL_CIRCUITO)   # (N, 2)
+# Linha central. O índice do ponto mais próximo mede quanto da volta o carro já andou.
+_CENTERLINE = _catmull_rom(_CTRL_CIRCUITO, _PONTOS_POR_SEGMENTO)   # (N, 2)
 _CL_X = np.append(_CENTERLINE[:, 0], _CENTERLINE[0, 0])
 _CL_Y = np.append(_CENTERLINE[:, 1], _CENTERLINE[0, 1])
 
-# Viewport: bounding box + margem
 _PAD_X = 6.0
 _PAD_Y = 3.0
 _TRACK_XLIM = (float(_CL_X.min() - _PAD_X), float(_CL_X.max() + _PAD_X))
 _TRACK_YLIM = (float(_CL_Y.min() - _PAD_Y), float(_CL_Y.max() + _PAD_Y))
 
 
-# --- SDF (Signed Distance Field) — grade pré-computada para consulta O(1) ---
+# Grade com a distância ao quadrado até a linha central, calculada uma vez. Saber se um ponto está
+# na pista vira uma consulta na grade, em vez de comparar com todos os segmentos.
 
 def _build_sdf(res: float = 0.08) -> tuple:
     pad = 3.0
@@ -127,13 +136,10 @@ def _build_sdf(res: float = 0.08) -> tuple:
     return min_d2, xmin, ymin, float(res)
 
 
-print('[SDF] Pre-computing track distance grid...', end=' ', flush=True)
 _SDF_GRID, _SDF_XMIN, _SDF_YMIN, _SDF_RES = _build_sdf()
-print(f'OK ({_SDF_GRID.shape[1]}×{_SDF_GRID.shape[0]} cells)')
 
 
 def ponto_dentro_pista(x: float, y: float) -> bool:
-    """O(1): consulta a grade SDF pré-computada."""
     hw2 = (CONFIG['pista']['largura_pista'] / 2.0) ** 2
     xi  = int((x - _SDF_XMIN) / _SDF_RES)
     yi  = int((y - _SDF_YMIN) / _SDF_RES)
@@ -143,7 +149,7 @@ def ponto_dentro_pista(x: float, y: float) -> bool:
 
 
 def _multiponto_dentro_pista(xs_arr: np.ndarray, ys_arr: np.ndarray) -> np.ndarray:
-    """Versão vetorizada: consulta SDF para arrays de pontos. Retorna bool array."""
+    """Mesma consulta para muitos pontos de uma vez."""
     hw2 = np.float32((CONFIG['pista']['largura_pista'] / 2.0) ** 2)
     xi = ((xs_arr - _SDF_XMIN) / _SDF_RES).astype(np.int32)
     yi = ((ys_arr - _SDF_YMIN) / _SDF_RES).astype(np.int32)
@@ -154,8 +160,8 @@ def _multiponto_dentro_pista(xs_arr: np.ndarray, ys_arr: np.ndarray) -> np.ndarr
     return d2 <= hw2
 
 
-def calcular_tangente_pista(x, y, _pista_config=None):
-    """Retorna vetor tangente na direcao de marcha da pista no ponto (x,y)."""
+def calcular_tangente_pista(x, y):
+    """Direção de marcha da pista no trecho mais próximo de (x, y)."""
     ax_ = _CL_X[:-1];  ay_ = _CL_Y[:-1]
     bx_ = _CL_X[1:];   by_ = _CL_Y[1:]
     dx = bx_ - ax_;    dy = by_ - ay_
@@ -171,7 +177,7 @@ def calcular_tangente_pista(x, y, _pista_config=None):
 
 
 def gerar_contornos_pista():
-    """Gera contornos externo e interno da pista por offset da centerline."""
+    """Bordas externa e interna: a linha central deslocada meia largura para cada lado."""
     hw = CONFIG['pista']['largura_pista'] / 2.0
     n  = len(_CENTERLINE)
     tx = np.zeros(n);  ty = np.zeros(n)
@@ -190,7 +196,7 @@ def gerar_contornos_pista():
 
 
 def calcular_posicao_inicial_carro(indice, total_carros):
-    """Calcula posição inicial do carro dentro da linha de largada."""
+    """Espalha os carros ao longo da linha de largada."""
     linha = CONFIG['linha_largada']
     x_centro = linha['x']
     y_centro = linha['y']
@@ -212,7 +218,7 @@ def calcular_posicao_inicial_carro(indice, total_carros):
 
 
 def cruza_linha_chegada(x0, y0, x1, y1):
-    """Retorna True se o segmento (x0,y0)→(x1,y1) cruza a linha de chegada."""
+    """True se o movimento (x0,y0) -> (x1,y1) cruzou a linha de chegada."""
     linha = CONFIG['linha_chegada']
     cx, cy = linha['x'], linha['y']
     rot = -np.radians(linha['angulo'])
@@ -234,9 +240,7 @@ def cruza_linha_chegada(x0, y0, x1, y1):
 
 
 class CarrinhoIA:
-    """Carrinho controlado por rede neural."""
-
-    # Ângulos dos 7 sensores de distância (graus relativos à frente do carro)
+    # Ângulos dos 7 sensores de distância, em graus, em relação à frente do carro
     _SENSOR_OFFSETS = np.array([-90., -45., -22.5, 0., 22.5, 45., 90.], dtype=np.float32)
 
     def __init__(self, indice=0, total_carros=1):
@@ -252,7 +256,6 @@ class CarrinhoIA:
         self.voltas_completas = 0
         self.frame_inicio_volta = 0
         self.melhor_tempo_volta = None
-        self.velocidade_total = 0.0
         self.pontos_acumulados = 0.0
         self.indice_carro = indice
         self.total_carros = total_carros
@@ -272,7 +275,6 @@ class CarrinhoIA:
         self.voltas_completas = 0
         self.frame_inicio_volta = 0
         self.melhor_tempo_volta = None
-        self.velocidade_total = 0.0
         self.pontos_acumulados = 0.0
         self.max_afastamento_chegada = 0.0
         self.ultima_acao = np.array([0.0, 0.5])
@@ -287,8 +289,11 @@ class CarrinhoIA:
         self.estado_frame = {}
         self.motivo_morte = None
 
-    def get_sensores(self, pista_config=None):
-        """Retorna 8 valores: distâncias dos 7 sensores (normalizadas) + velocidade normalizada."""
+    def get_sensores(self):
+        """8 valores entre 0 e 1: distância livre em cada um dos 7 sensores e a velocidade.
+
+        Cada raio anda em passos de 0,2 até 15 unidades e para no primeiro ponto fora da pista.
+        """
         rads = np.radians(self.angulo + self._SENSOR_OFFSETS)
         dists = np.arange(0.2, 15.0, 0.2, dtype=np.float32)
 
@@ -317,7 +322,6 @@ class CarrinhoIA:
         self._verificar_perda_continua()
 
     def _aplicar_fisica(self, acao):
-        """Atualiza ângulo, velocidade e posição do carro."""
         self.angulo += acao[0] * CONFIG['carros']['angulo_virada_max']
         vmax  = CONFIG['carros']['velocidade_max']
         passo = CONFIG['carros']['passo_velocidade']
@@ -333,17 +337,16 @@ class CarrinhoIA:
 
         self.trajetoria_x.append(self.x)
         self.trajetoria_y.append(self.y)
-        self.velocidade_total += self.velocidade
-        self.tempo_vivo       += 1
+        self.tempo_vivo += 1
 
-        # Distância máxima da chegada — necessária para validar que houve uma volta completa
+        # Só conta volta se o carro se afastou da chegada antes de cruzá-la de novo
         lc = CONFIG['linha_chegada']
         dist = np.sqrt((self.x - lc['x'])**2 + (self.y - lc['y'])**2)
         if dist > self.max_afastamento_chegada:
             self.max_afastamento_chegada = dist
 
     def _verificar_volta(self, prev_x, prev_y):
-        """Detecta cruzamento da linha de chegada e, se válido, registra a volta."""
+        """Conta a volta se o carro cruzou a chegada depois de percorrer boa parte da pista."""
         if not cruza_linha_chegada(prev_x, prev_y, self.x, self.y):
             return
 
@@ -383,7 +386,8 @@ class CarrinhoIA:
             self.eventos.append((f'+{bonus_rec:.0f} RECORD!', _COR['amarelo']))
 
     def _pontuacao_velocidade(self):
-        """Recompensa ou penaliza conforme a velocidade relativa ao limiar da volta atual."""
+        """Depois da 1ª volta: ganha pontos acima de um limiar de velocidade e perde abaixo dele.
+        O limiar e os pesos sobem a cada volta."""
         if self.voltas_completas == 0:
             self.estado_frame['rapido'] = True
             return
@@ -407,7 +411,7 @@ class CarrinhoIA:
         self.pontos_acumulados += pts
 
     def _verificar_perda_continua(self):
-        """Elimina o carro se a pontuação cair continuamente por muitos frames seguidos."""
+        """Elimina o carro cuja pontuação só caiu durante a janela inteira."""
         self._pts_janela.append(self.pontos_acumulados)
         if (self.tempo_vivo <= self._pts_janela.maxlen
                 or len(self._pts_janela) < self._pts_janela.maxlen):
@@ -423,7 +427,7 @@ class CarrinhoIA:
             self.motivo_morte = 'Continuous point loss'
             self.eventos.append(('-mort Cont. loss', _COR['vermelho']))
 
-    def checar_colisao(self, pista_config=None):
+    def checar_colisao(self):
         if not ponto_dentro_pista(self.x, self.y):
             self.vivo = False
             self.motivo_morte = 'Off track'

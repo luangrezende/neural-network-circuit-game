@@ -12,10 +12,10 @@ from PyInstaller.utils.hooks import collect_submodules, collect_data_files
 
 block_cipher = None
 
-# Bundle config and track data alongside the executable
+# config e pistas vão junto do executável
 added_datas = [
     ('config.json', '.'),
-    ('track.json',  '.'),
+    ('tracks', 'tracks'),
 ]
 
 # Collect matplotlib's bundled data (fonts, style sheets, etc.)

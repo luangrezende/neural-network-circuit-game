@@ -1,10 +1,10 @@
-# Editor interativo de pista — clique para adicionar pontos, gera spline Catmull-Rom.
-# Exporta track.json para uso no simulador.
+# Editor de pista: clique para adicionar pontos de controle; a pista é uma curva Catmull-Rom por eles.
+# Salva em tracks/custom.json. Para correr nela: python main.py --track custom
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 from matplotlib.widgets import Button, Slider, TextBox
-from matplotlib.patches import FancyArrowPatch, Rectangle, PathPatch
+from matplotlib.patches import Rectangle, PathPatch
 from matplotlib.path import Path as MplPath
 from matplotlib.transforms import Affine2D
 import json
@@ -64,7 +64,7 @@ def _angulo_seg(p1, p2):
 CANVAS_W, CANVAS_H = 50, 35   # espaco de coordenadas disponivel para desenhar
 SNAP_RADIUS = 0.8              # raio para remover ponto com clique direito
 
-PISTA_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'track.json')
+PISTA_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tracks', 'custom.json')
 
 class EditorPista:
     def __init__(self):
@@ -191,7 +191,7 @@ class EditorPista:
         self.nome_pista = text.strip() if text.strip() else 'Track 1'
 
     def _carregar_pista_json(self):
-        # Carrega track.json se existir, restaurando pontos e largura.
+        # Reabre tracks/custom.json, se existir, para continuar editando.
         if not os.path.exists(PISTA_JSON_PATH):
             return
         try:
@@ -208,7 +208,7 @@ class EditorPista:
             self.nome_pista = pj.get('nome', 'Track 1')
             print(f'[editor] Track loaded: {len(self.pontos)} points, width {self.largura:.2f}')
         except Exception as e:
-            print(f'[editor] Warning: could not load track.json: {e}')
+            print(f'[editor] Warning: could not load tracks/custom.json: {e}')
 
     def _config_canvas(self):
         ax = self.ax
@@ -406,7 +406,6 @@ class EditorPista:
 
         pts_arr = np.array(self.pontos)
         cl = _catmull_rom(pts_arr)
-        hw = self.largura / 2.0
 
         # Garante que o array exportado fecha o circuito (último == primeiro)
         pontos_fechados = pts_arr.tolist()
@@ -447,6 +446,7 @@ class EditorPista:
             json.dump(pista_json, f, indent=2)
 
         print(f'Track saved to: {caminho}')
+        print('  Run it with: python main.py --track custom')
         print(f'  {n} control points  |  width {self.largura:.1f}  |  initial dir {ang_carro:.0f}°')
 
 
