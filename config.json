@@ -57,6 +57,15 @@
     "size_eventos": 0.8,
     "size_rede_neural": 1.0
   },
+  "cores_origem": {
+    "sobrevivente": "#e8ecf1",
+    "campeao": "#e8ecf1",
+    "centro": "#e8ecf1",
+    "mutado": "#488E97",
+    "ruido": "#488E97",
+    "cruzado": "#b07fe0",
+    "aleatorio": "#e0893c"
+  },
   "cores_ui": {
     "branco": "#e8ecf1",
     "preto": "#0a0d12",
@@ -76,6 +85,7 @@
     "cor_melhor": "#7BFF00",
     "cor_ponto_controle": "#c9a84c",
     "cores_sensores": ["#c05c5c", "#c9a84c", "#4db389"],
+    "cor_trilha": "#5aa9e6",
     "editor_fundo": "#0d1520",
     "editor_grama": "#0d1520",
     "editor_tick": "#5a6a7a",
