@@ -16,3 +16,8 @@ resultados.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Ferramentas
+.ruff_cache/
+.pytest_cache/
+benchmark.csv
