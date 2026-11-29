@@ -70,6 +70,7 @@ class SimuladorAprendizado(SimuladorBase):
         self._zoom_seguir = self.ZOOM_SEGUIR
         self._camera = None
         self._botao_seguir = None
+        self._botao_rodar = None
 
         # as teclas são todas do simulador; sem barra de ferramentas nem atalhos do matplotlib
         for chave in [k for k in plt.rcParams if k.startswith('keymap.')]:
@@ -127,6 +128,8 @@ class SimuladorAprendizado(SimuladorBase):
             self.seguir = False
             self._vista = None
             self._bg_refresh_pending = True
+        elif tecla == 'r':
+            self.reiniciar(self.algoritmo.chave)
         elif tecla in ('1', '2', '3', '4'):
             self.reiniciar(ORDEM[int(tecla) - 1])
 
@@ -139,12 +142,11 @@ class SimuladorAprendizado(SimuladorBase):
         self._bg_refresh_pending = True
 
     def on_click(self, event):
-        if self._botao_seguir is None:
-            return
-        caixa = self._botao_seguir.get_bbox_patch()
-        alvo = caixa if caixa is not None else self._botao_seguir
-        if alvo.get_window_extent().contains(event.x, event.y):
-            self.alternar_seguir()
+        for botao, acao in [(self._botao_seguir, self.alternar_seguir),
+                            (self._botao_rodar, lambda: self.reiniciar(self.algoritmo.chave))]:
+            if botao is not None and botao.get_bbox_patch().get_window_extent().contains(event.x, event.y):
+                acao()
+                return
 
     def on_scroll(self, event):
         """Roda do mouse aproxima ou afasta, mantendo parado o ponto sob o cursor."""
@@ -283,18 +285,23 @@ class SimuladorAprendizado(SimuladorBase):
                         alpha=0.04 + 0.30 * peso ** 2, zorder=4, solid_capstyle='round')
 
         rotulo = 'following the leader  (f)' if self.seguir else 'follow the leader  (f)'
-        self._botao_seguir = ax.annotate(
-            rotulo, (0.98, 0.975), xycoords='axes fraction', xytext=(-4, -30), textcoords='offset points',
-            ha='right', va='top', fontsize=9.5, fontweight='bold', zorder=20,
-            color=T['fundo'] if self.seguir else T['tinta'],
-            bbox=dict(boxstyle='square,pad=0.5', facecolor=T['tinta'] if self.seguir else T['fundo'],
-                      edgecolor=T['tinta'], linewidth=1.0))
+        self._botao_seguir = self._botao(ax, rotulo, -30, ligado=self.seguir)
+        self._botao_rodar = self._botao(ax, 'run again  (r)', -58)
 
         self._desenhar_painel_algoritmo()
         self._desenhar_grafico()
         self._preparar_rede()
         self.fig.canvas.draw()
         self._bg = self.fig.canvas.copy_from_bbox(self.fig.bbox)
+
+    def _botao(self, ax, rotulo, desce, ligado=False):
+        """Botão no canto de cima à direita da pista; ligado = cores invertidas."""
+        return ax.annotate(
+            rotulo, (0.98, 0.975), xycoords='axes fraction', xytext=(-4, desce), textcoords='offset points',
+            ha='right', va='top', fontsize=9.5, fontweight='bold', zorder=20,
+            color=T['fundo'] if ligado else T['tinta'],
+            bbox=dict(boxstyle='square,pad=0.5', facecolor=T['tinta'] if ligado else T['fundo'],
+                      edgecolor=T['tinta'], linewidth=1.0))
 
     def _desenhar_largada(self, ax):
         lg = CONFIG['linha_largada']
@@ -562,7 +569,7 @@ class SimuladorAprendizado(SimuladorBase):
                 'light lines: best car of the last generations',
             ]),
         ]
-        teclas = [('1 - 4', 'restart with another algorithm'), ('space', 'pause'), ('+  -', 'speed'),
+        teclas = [('r', 'run again from generation 1'), ('1 - 4', 'restart with another algorithm'), ('space', 'pause'), ('+  -', 'speed'),
                   ('n', 'finish this generation now'), ('f', 'follow the leader'),
                   ('scroll', 'zoom;  0 shows the whole track'), ('s  t  d', 'sensors, trails, crash marks'),
                   ('h', 'close this help'), ('q', 'quit')]
@@ -623,8 +630,12 @@ class SimuladorAprendizado(SimuladorBase):
             (f'Car #{dados["carro_vencedor"]} drove {dados["voltas_objetivo"]} laps in generation '
              f'{dados["geracao"]}, with {self.algoritmo.titulo.lower()}.', 13, T['tinta'], 'normal'),
             (f'Best lap: {recorde}. Results saved to resultados.json.', 11, T['texto2'], 'normal'),
-            ('Keys 1-4 train again with another algorithm. Q closes.', 11, T['texto2'], 'normal'),
+            ('Run again (r) trains from scratch; keys 1-4 switch the algorithm. Q closes.', 11, T['texto2'],
+             'normal'),
         ]
+        # o botão de rodar de novo continua clicável por cima da tela final
+        if self._botao_rodar is not None:
+            self._botao_rodar.set_zorder(45)
         desce = 0.0
         for texto, tam, cor, peso in linhas:
             ax.annotate(texto, (0.5, 0.64), xycoords='axes fraction', xytext=(0, -desce),
