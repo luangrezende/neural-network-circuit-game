@@ -24,7 +24,7 @@ The core (`track.py`, `simulation.py`, `neural_network.py`, `algorithms.py`) is 
 rendering. `SimuladorBase` in `sim/simulation.py` runs a generation and scores every car; the selected algorithm
 then returns the next 80 networks together with where each one came from, which the window uses to colour the
 cars. `SimuladorAprendizado` in `sim/visualization.py` adds the window: the track, trails and chart are drawn once
-per generation and kept as a background, and each frame only redraws the cars and live panels on top (blitting).
+per generation and kept as a background, and each frame only redraws the cars, the text on the track and the network on top (blitting).
 While the camera follows the leader the track view moves every frame, so the track axes are redrawn each frame
 instead.
 Collision uses a precomputed distance field of the track, and the forward pass runs for all cars in one batched
@@ -40,7 +40,7 @@ An algorithm is a class in `sim/algorithms.py` with:
   colour it uses);
 - `populacao_inicial(n)` returning `(networks, origins)`;
 - `proxima_geracao(sim, fitness)` returning `(networks, origins, info)`, where `info` may hold `taxa` (noise size),
-  `modo` (phase name) and `detalhe` (one line for the end-of-generation summary).
+  `modo` (phase name) and `detalhe` (a short note on what it did).
 
 Register it in `ALGORITMOS` and `ORDEM`; the position in `ORDEM` is its key in the window. New origin types need a
 colour in `cores_origem` in `config.json`.

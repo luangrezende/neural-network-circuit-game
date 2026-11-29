@@ -50,6 +50,7 @@
     "mostrar_sensores": true
   },
   "tema": {
+    "janela": "#1D2024",
     "fundo": "#272B30",
     "asfalto": "#16191D",
     "tinta": "#E8ECF1",
