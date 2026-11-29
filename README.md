@@ -15,7 +15,7 @@ Every car is a small neural network reading seven distance sensors. The whole po
 last car stops, each one gets a score and the chosen algorithm builds the next 80 networks from those scores. There
 is no backpropagation: weights only change by copying, mixing and adding noise.
 
-**Status:** hobby project (v2.0.0, November 2026), maintained when I have time. Runs from source on Python 3.11+ and
+**Status:** hobby project (v2.0.1, November 2026), maintained when I have time. Runs from source on Python 3.11+ and
 as a Windows executable; [issues](https://github.com/luangrezende/neural-network-circuit-game/issues) are welcome.
 [MIT licensed](LICENSE).
 
