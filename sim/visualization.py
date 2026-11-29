@@ -21,7 +21,7 @@ from matplotlib.ticker import MaxNLocator
 
 from .track import CONFIG, _CENTERLINE, _TRACK_XLIM, _TRACK_YLIM, _NOME_PISTA, gerar_contornos_pista
 from .simulation import SimuladorBase
-from .algorithms import ORDEM
+from .algorithms import ALGORITMOS, ORDEM
 
 T = CONFIG['tema']
 _COR_ORIGEM = CONFIG['cores_origem']
@@ -71,6 +71,8 @@ class SimuladorAprendizado(SimuladorBase):
         self._camera = None
         self._botao_seguir = None
         self._botao_rodar = None
+        self._confirmar = None  # algoritmo do reinício esperando confirmação
+        self._botoes_dialogo = []
 
         # as teclas são todas do simulador; sem barra de ferramentas nem atalhos do matplotlib
         for chave in [k for k in plt.rcParams if k.startswith('keymap.')]:
@@ -101,6 +103,12 @@ class SimuladorAprendizado(SimuladorBase):
 
     def on_key_press(self, event):
         tecla = event.key
+        if self._confirmar is not None:
+            if tecla in ('enter', 'y'):
+                self.reiniciar(self._confirmar)
+            elif tecla in ('escape', 'n'):
+                self._confirmar = None
+            return
         if tecla == 'q':
             self.parar_animacao = True
             plt.close(self.fig)
@@ -129,9 +137,17 @@ class SimuladorAprendizado(SimuladorBase):
             self._vista = None
             self._bg_refresh_pending = True
         elif tecla == 'r':
-            self.reiniciar(self.algoritmo.chave)
+            self.pedir_reinicio(self.algoritmo.chave)
         elif tecla in ('1', '2', '3', '4'):
-            self.reiniciar(ORDEM[int(tecla) - 1])
+            self.pedir_reinicio(ORDEM[int(tecla) - 1])
+
+    def pedir_reinicio(self, algoritmo):
+        """Recomeçar apaga o treino em andamento, então pergunta antes; com o treino terminado, não há o que perder."""
+        if self.vencedor is not None:
+            self.reiniciar(algoritmo)
+        else:
+            self._confirmar = algoritmo
+            self._help_visible = False
 
     def alternar_seguir(self):
         """Liga ou desliga a câmera que acompanha o líder de perto."""
@@ -142,11 +158,21 @@ class SimuladorAprendizado(SimuladorBase):
         self._bg_refresh_pending = True
 
     def on_click(self, event):
+        if self._confirmar is not None:
+            # com a pergunta aberta só os botões dela respondem
+            for caixa, acao in self._botoes_dialogo:
+                if caixa.contains(event.x, event.y):
+                    acao()
+                    return
+            return
         for botao, acao in [(self._botao_seguir, self.alternar_seguir),
-                            (self._botao_rodar, lambda: self.reiniciar(self.algoritmo.chave))]:
+                            (self._botao_rodar, lambda: self.pedir_reinicio(self.algoritmo.chave))]:
             if botao is not None and botao.get_bbox_patch().get_window_extent().contains(event.x, event.y):
                 acao()
                 return
+
+    def _cancelar_reinicio(self):
+        self._confirmar = None
 
     def on_scroll(self, event):
         """Roda do mouse aproxima ou afasta, mantendo parado o ponto sob o cursor."""
@@ -190,6 +216,7 @@ class SimuladorAprendizado(SimuladorBase):
         """Recomeça o treino do zero com outro algoritmo, na mesma janela."""
         SimuladorBase.__init__(self, algoritmo)
         self._resumo = None
+        self._confirmar = None
         self.pausado = False
         self.iniciar_tentativa()
         self._bg_refresh_pending = True
@@ -285,8 +312,8 @@ class SimuladorAprendizado(SimuladorBase):
                         alpha=0.04 + 0.30 * peso ** 2, zorder=4, solid_capstyle='round')
 
         rotulo = 'following the leader  (f)' if self.seguir else 'follow the leader  (f)'
-        self._botao_seguir = self._botao(ax, rotulo, -30, ligado=self.seguir)
-        self._botao_rodar = self._botao(ax, 'run again  (r)', -58)
+        self._botao_seguir = self._botao(ax, rotulo, (0.98, 0.975), (-4, -30), 'top')
+        self._botao_rodar = self._botao(ax, 'run again  (r)', (0.98, 0.025), (-4, 4), 'bottom')
 
         self._desenhar_painel_algoritmo()
         self._desenhar_grafico()
@@ -294,11 +321,11 @@ class SimuladorAprendizado(SimuladorBase):
         self.fig.canvas.draw()
         self._bg = self.fig.canvas.copy_from_bbox(self.fig.bbox)
 
-    def _botao(self, ax, rotulo, desce, ligado=False):
-        """Botão no canto de cima à direita da pista; ligado = cores invertidas."""
+    def _botao(self, ax, rotulo, xy, desloc, va, ligado=False, ha='right', zorder=20, transf=None):
+        """Texto com moldura que responde ao clique; ligado = cores invertidas."""
         return ax.annotate(
-            rotulo, (0.98, 0.975), xycoords='axes fraction', xytext=(-4, desce), textcoords='offset points',
-            ha='right', va='top', fontsize=9.5, fontweight='bold', zorder=20,
+            rotulo, xy, xycoords=transf or 'axes fraction', xytext=desloc, textcoords='offset points',
+            ha=ha, va=va, fontsize=9.5, fontweight='bold', zorder=zorder, annotation_clip=False,
             color=T['fundo'] if ligado else T['tinta'],
             bbox=dict(boxstyle='square,pad=0.5', facecolor=T['tinta'] if ligado else T['fundo'],
                       edgecolor=T['tinta'], linewidth=1.0))
@@ -416,7 +443,7 @@ class SimuladorAprendizado(SimuladorBase):
             self._finalizar_treinamento()
             return
 
-        if not self.pausado or self._pular_geracao:
+        if not (self.pausado or self._confirmar) or self._pular_geracao:
             acabou = False
             if self._pular_geracao:
                 self._pular_geracao = False
@@ -552,6 +579,36 @@ class SimuladorAprendizado(SimuladorBase):
 
         if self._help_visible:
             self._renderizar_ajuda(ax)
+        if self._confirmar is not None:
+            self._renderizar_confirmacao(ax)
+
+    def _renderizar_confirmacao(self, ax):
+        """Caixa no meio da pista; o treino fica parado até a resposta."""
+        cx, cy = ax.transAxes.transform((0.5, 0.5))
+        em_pontos = Affine2D().scale(1 / 72) + self.fig.dpi_scale_trans + Affine2D().translate(cx, cy)
+        self._blit(ax, Rectangle((-185, -62), 370, 132, transform=em_pontos, facecolor=T['janela'],
+                                 edgecolor=T['linha'], linewidth=1.0, clip_on=False, zorder=40))
+        mesmo = self._confirmar == self.algoritmo.chave
+        titulo = 'Restart training?' if mesmo else f'Switch to {ALGORITMOS[self._confirmar].titulo.lower()}?'
+        for texto, y, tam, cor, peso in [
+                (titulo, 44, 15, T['tinta'], 'bold'),
+                ('This run is lost and training starts again', 16, 10.5, T['texto2'], 'normal'),
+                ('from generation 1.', 0, 10.5, T['texto2'], 'normal')]:
+            t = ax.annotate(texto, (0, 0), xycoords=em_pontos, xytext=(0, y), textcoords='offset points',
+                            ha='center', va='center', fontsize=tam, color=cor, fontweight=peso, zorder=41,
+                            annotation_clip=False)
+            ax.draw_artist(t)
+            t.remove()
+
+        self._botoes_dialogo = []
+        for rotulo, dx, ha, ligado, acao in [
+                ('restart  (enter)', -8, 'right', True, lambda: self.reiniciar(self._confirmar)),
+                ('cancel  (esc)', 8, 'left', False, self._cancelar_reinicio)]:
+            b = self._botao(ax, rotulo, (0, 0), (dx, -36), 'center', ligado=ligado, ha=ha, zorder=42,
+                            transf=em_pontos)
+            ax.draw_artist(b)
+            self._botoes_dialogo.append((b.get_bbox_patch().get_window_extent(), acao))
+            b.remove()
 
     def _renderizar_ajuda(self, ax):
         self._barra(ax, 0, 0, 1, 1, T['fundo'], alpha=0.96)
@@ -569,7 +626,7 @@ class SimuladorAprendizado(SimuladorBase):
                 'light lines: best car of the last generations',
             ]),
         ]
-        teclas = [('r', 'run again from generation 1'), ('1 - 4', 'restart with another algorithm'), ('space', 'pause'), ('+  -', 'speed'),
+        teclas = [('r', 'run again from generation 1'), ('1 - 4', 'switch algorithm (both ask first)'), ('space', 'pause'), ('+  -', 'speed'),
                   ('n', 'finish this generation now'), ('f', 'follow the leader'),
                   ('scroll', 'zoom;  0 shows the whole track'), ('s  t  d', 'sensors, trails, crash marks'),
                   ('h', 'close this help'), ('q', 'quit')]

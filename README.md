@@ -102,8 +102,8 @@ python main.py --track original --algo es --seed 3 --speed 4
 
 | Key | |
 |---|---|
-| `r` | Run again from generation 1 (or click *run again*) |
-| `1` to `4` | Restart with another algorithm |
+| `r` | Run again from generation 1 (or click *run again*); asks first |
+| `1` to `4` | Restart with another algorithm; asks first |
 | `space` | Pause |
 | `+` / `-` | Speed up or slow down (1x to 32x) |
 | `n` | Finish the current generation instantly |
