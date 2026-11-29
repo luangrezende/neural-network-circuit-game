@@ -36,8 +36,8 @@ NumPy call.
 
 An algorithm is a class in `sim/algorithms.py` with:
 
-- `chave`, `titulo`, `resumo` (three short lines for the panel) and `legenda` (origin type and label for each car
-  colour it uses);
+- `chave`, `titulo`, `resumo` (two or three sentences; the panel wraps them to its width) and `legenda` (origin
+  type and label for each car colour it uses);
 - `populacao_inicial(n)` returning `(networks, origins)`;
 - `proxima_geracao(sim, fitness)` returning `(networks, origins, info)`, where `info` may hold `taxa` (noise size),
   `modo` (phase name) and `detalhe` (a short note on what it did).

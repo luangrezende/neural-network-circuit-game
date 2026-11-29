@@ -38,6 +38,11 @@ while following changes how close the camera is.
 Under the generation number, one line says how far the best car of the previous generation got. The chart at the
 bottom left tracks that distance, in laps, for every generation; the dotted line is one full lap.
 
+The two panels on the right follow the leader as it drives. *AI commands* shows what its network is doing right
+now: steering, throttle (gas above 0.5, brake below) and speed. After the first lap, the red mark on the speed bar is
+the minimum speed; below it the car loses points. *Events* lights up whatever is earning or costing the leader points
+at that moment: speed, a completed lap, getting too close to a wall, driving the wrong way or going too slow.
+
 ## Four ways to learn
 
 Press `1` to `4` at any time to restart training with another algorithm. They share the track, the cars and the

@@ -8,6 +8,7 @@ em 125% ou 150% as fontes crescem e a janela não, e o espaço entre linhas prec
 """
 
 import logging
+import textwrap
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -73,6 +74,9 @@ class SimuladorAprendizado(SimuladorBase):
         self._botao_rodar = None
         self._confirmar = None  # algoritmo do reinício esperando confirmação
         self._botoes_dialogo = []
+        # painel de eventos: último quadro desenhado em que cada evento aconteceu com o líder
+        self._eventos_lider = None
+        self._eventos_vistos = {}
 
         # as teclas são todas do simulador; sem barra de ferramentas nem atalhos do matplotlib
         for chave in [k for k in plt.rcParams if k.startswith('keymap.')]:
@@ -82,12 +86,15 @@ class SimuladorAprendizado(SimuladorBase):
 
         # a pista fica num cartão próprio, mais claro que a janela onde estão os painéis
         self.fig = plt.figure(figsize=(16, 10), facecolor=T['janela'])
-        self.ax_pista = self.fig.add_axes([0.012, 0.275, 0.976, 0.71])
-        gs = self.fig.add_gridspec(1, 3, width_ratios=[1.2, 1.0, 1.0], wspace=0.28,
-                                   left=0.05, right=0.97, top=0.20, bottom=0.07)
+        self.ax_pista = self.fig.add_axes([0.012, 0.325, 0.976, 0.66])
+        # da esquerda para a direita: progresso, algoritmo, rede do líder, o que a rede manda e o que isso rende
+        gs = self.fig.add_gridspec(1, 5, width_ratios=[1.0, 1.45, 0.9, 0.95, 1.15], wspace=0.3,
+                                   left=0.04, right=0.975, top=0.25, bottom=0.045)
         self.ax_grafico = self.fig.add_subplot(gs[0])
         self.ax_algo = self.fig.add_subplot(gs[1])
         self.ax_rede = self.fig.add_subplot(gs[2])
+        self.ax_comandos = self.fig.add_subplot(gs[3])
+        self.ax_eventos = self.fig.add_subplot(gs[4])
 
         self._precomputar_geometria_pista()
 
@@ -318,6 +325,8 @@ class SimuladorAprendizado(SimuladorBase):
         self._desenhar_painel_algoritmo()
         self._desenhar_grafico()
         self._preparar_rede()
+        self._preparar_comandos()
+        self._painel_vazio(self.ax_eventos, 'Events')
         self.fig.canvas.draw()
         self._bg = self.fig.canvas.copy_from_bbox(self.fig.bbox)
 
@@ -366,7 +375,7 @@ class SimuladorAprendizado(SimuladorBase):
         ax = self.ax_grafico
         ax.clear()
         ax.set_facecolor(T['janela'])
-        self._titulo(ax, 'Best car, laps per generation')
+        self._titulo(ax, 'Best car, in laps')
         for spine in ax.spines.values():
             spine.set_visible(False)
         ax.tick_params(colors=T['texto3'], labelsize=8.5, length=0, pad=5)
@@ -398,7 +407,10 @@ class SimuladorAprendizado(SimuladorBase):
         ax = self.ax_algo
         algo = self.algoritmo
         self._painel_vazio(ax, algo.titulo)
-        desceu = self._pilha(ax, 0, 1, [(linha, 9.5, T['texto2'], 'normal') for linha in algo.resumo])
+        # quebra o texto pela largura do painel, que muda com a janela e com a escala do Windows
+        largura_pt = ax.get_position().width * self.fig.get_figwidth() * 72
+        linhas = textwrap.wrap(' '.join(algo.resumo), max(24, int(largura_pt / (9.0 * 0.5))))
+        desceu = self._pilha(ax, 0, 1, [(linha, 9.0, T['texto2'], 'normal') for linha in linhas])
 
         # cor de cada carro em duas colunas, para caber mesmo com fonte grande
         for k, (tipo, rotulo) in enumerate(algo.legenda):
@@ -454,6 +466,7 @@ class SimuladorAprendizado(SimuladorBase):
             else:
                 for _ in range(self.VELOCIDADES[self.idx_velocidade]):
                     acabou = self.simular_frame()
+                    self._anotar_eventos()
                     if acabou:
                         break
 
@@ -482,6 +495,8 @@ class SimuladorAprendizado(SimuladorBase):
         self._renderizar_carros(lider)
         self._renderizar_textos_pista(len(vivos))
         self._renderizar_rede(lider)
+        self._renderizar_comandos(lider)
+        self._renderizar_eventos(lider)
         self.fig.canvas.blit(self.fig.bbox)
 
     def _montar_resumo(self):
@@ -627,6 +642,10 @@ class SimuladorAprendizado(SimuladorBase):
                 "white rays: the leader's sensors (red = wall close)",
                 'light lines: best car of the last generations',
             ]),
+            ('Under the track', [
+                "AI commands: steering, throttle and speed of the leader",
+                'events: what is earning or costing it points now',
+            ]),
         ]
         teclas = [('r', 'run again from generation 1'), ('1 - 4', 'switch algorithm (both ask first)'), ('space', 'pause'), ('+  -', 'speed'),
                   ('n', 'finish this generation now'), ('f', 'follow the leader'),
@@ -675,6 +694,122 @@ class SimuladorAprendizado(SimuladorBase):
                             transform=ax.transAxes, zorder=5, clip_on=False)
             ax.draw_artist(sc)
             sc.remove()
+
+    # --- comandos e eventos do líder ---
+
+    # barras do painel de comandos, em fração da altura do painel
+    _Y_VOLANTE, _Y_ACELERADOR, _Y_PEDAL, _Y_VELOCIDADE, _ALTURA_BARRA = 0.75, 0.45, 0.32, 0.0, 0.09
+    EVENTO_QUADROS = 12  # um evento fica aceso alguns quadros, senão some antes de dar para ler
+
+    def _texto(self, ax, x, y, texto, tam, cor, ha='left', va='top', peso='normal', dy=0.0, blit=False):
+        t = ax.annotate(texto, (x, y), xycoords='axes fraction', xytext=(0, dy), textcoords='offset points',
+                        ha=ha, va=va, fontsize=tam, color=cor, fontweight=peso, zorder=30, annotation_clip=False)
+        if blit:
+            ax.draw_artist(t)
+            t.remove()
+        return t
+
+    @staticmethod
+    def _limiar_devagar(carro):
+        """Fração da velocidade máxima abaixo da qual o carro perde pontos (só depois da 1ª volta)."""
+        if carro.voltas_completas == 0:
+            return 0.0
+        pen = CONFIG['penalidades']
+        return min(0.9, pen['limiar_devagar_inicial'] + (carro.voltas_completas - 1) * pen['incremento_limiar_devagar'])
+
+    def _preparar_comandos(self):
+        ax = self.ax_comandos
+        self._painel_vazio(ax, 'AI commands')
+        h = self._ALTURA_BARRA
+        for y, rotulo in [(self._Y_VOLANTE, 'steering'), (self._Y_ACELERADOR, 'throttle'),
+                          (self._Y_VELOCIDADE, 'speed')]:
+            self._texto(ax, 0, y + h, rotulo, 8.5, T['texto3'], va='bottom', dy=3)
+            ax.add_patch(Rectangle((0, y), 1, h, transform=ax.transAxes, facecolor=T['linha'],
+                                   edgecolor='none', clip_on=False))
+        # meio do volante e divisória entre acelerar e frear
+        ax.add_patch(Rectangle((0.497, self._Y_VOLANTE), 0.006, h, transform=ax.transAxes,
+                               facecolor=T['texto3'], edgecolor='none', clip_on=False))
+        ax.add_patch(Rectangle((0.499, self._Y_PEDAL - 0.05), 0.002, 0.1, transform=ax.transAxes,
+                               facecolor=T['linha'], edgecolor='none', clip_on=False))
+
+    def _renderizar_comandos(self, lider):
+        if lider is None:
+            return
+        ax = self.ax_comandos
+        c = self.carrinhos[lider]
+        volante, acelerador = float(c.ultima_acao[0]), float(c.ultima_acao[1])
+        acelera = acelerador >= 0.5
+        h = self._ALTURA_BARRA
+
+        y = self._Y_VOLANTE
+        ponta = 0.5 + 0.5 * float(np.clip(volante, -1.0, 1.0))
+        self._barra(ax, min(0.5, ponta), y, abs(ponta - 0.5), h, T['texto2'], alpha=0.8)
+        self._barra(ax, ponta - 0.006, y - 0.025, 0.012, h + 0.05, T['tinta'])
+        self._texto(ax, 1, y + h, f'{volante:+.2f}', 8.5, T['texto2'], ha='right', va='bottom', dy=3, blit=True)
+
+        y = self._Y_ACELERADOR
+        self._barra(ax, 0, y, float(np.clip(acelerador, 0.0, 1.0)), h, T['gas'] if acelera else T['freio'], 0.9)
+        self._texto(ax, 1, y + h, f'{acelerador:.2f}', 8.5, T['texto2'], ha='right', va='bottom', dy=3, blit=True)
+        for x, rotulo, ligado, cor in [(0.25, 'GAS', acelera, T['gas']), (0.75, 'BRAKE', not acelera, T['freio'])]:
+            self._texto(ax, x, self._Y_PEDAL, rotulo, 8.5, cor if ligado else T['texto3'], ha='center',
+                        va='center', peso='bold', blit=True)
+
+        y = self._Y_VELOCIDADE
+        vel = c.velocidade / CONFIG['carros']['velocidade_max']
+        limiar = self._limiar_devagar(c)
+        self._barra(ax, 0, y, float(np.clip(vel, 0.0, 1.0)), h, T['freio'] if vel < limiar else T['gas'], 0.9)
+        if limiar > 0:
+            # abaixo desta marca o carro perde pontos por andar devagar
+            self._barra(ax, limiar - 0.004, y - 0.025, 0.008, h + 0.05, T['batida'])
+        self._texto(ax, 1, y + h, f'{vel:.0%}', 8.5, T['texto2'], ha='right', va='bottom', dy=3, blit=True)
+
+    def _anotar_eventos(self):
+        """Guarda o quadro em que cada evento do líder aconteceu; em velocidade alta, vários passos passam
+        entre dois quadros desenhados e um evento de um passo só (a volta, por exemplo) se perderia."""
+        if self._eventos_lider is None:
+            return
+        for chave, ligado in self.carrinhos[self._eventos_lider].estado_frame.items():
+            if ligado:
+                self._eventos_vistos[chave] = self._frame_count
+
+    def _renderizar_eventos(self, lider):
+        if lider is None:
+            return
+        if lider != self._eventos_lider:
+            self._eventos_lider = lider
+            self._eventos_vistos = {}
+        self._anotar_eventos()
+
+        ax = self.ax_eventos
+        c = self.carrinhos[lider]
+        rec, pen = CONFIG['recompensas'], CONFIG['penalidades']
+        antes = c.voltas_completas == 0  # velocidade, parede e lentidão só contam depois da 1ª volta
+        extra = (c.voltas_completas - 1) * pen['agravante_por_volta'] if not antes else 0.0
+        limiar = self._limiar_devagar(c)
+        linhas = [
+            ('rapido', 'Speed', T['gas'], f"+{rec['peso_velocidade'] + extra:.1f}/fr",
+             f'above {limiar:.0%} of top speed', antes),
+            ('volta', 'Lap done', T['gas'], f"+{rec['recompensa_volta']:.0f}", 'completed a lap', False),
+            ('parede', 'Wall', T['freio'], f"−{pen['penalidade_parede_proxima']:.0f}",
+             'too close to a wall', antes),
+            ('contramao', 'Wrong way', T['alerta'] if antes else T['freio'],
+             'freeze' if antes else f"−{pen['penalidade_contramao']:.0f}", 'driving backwards', False),
+            ('devagar', 'Too slow', T['alerta'], f"−{pen['peso_devagar_pos_volta'] + extra:.1f}/fr",
+             f'below {limiar:.0%} of top speed', antes),
+        ]
+        n = len(linhas)
+        for k, (chave, nome, cor, valor, descricao, travado) in enumerate(linhas):
+            if travado:
+                valor, descricao = '-', 'counts after the first lap'
+            visto = self._eventos_vistos.get(chave)
+            ligado = not travado and visto is not None and self._frame_count - visto <= self.EVENTO_QUADROS
+            topo = 1 - k / n
+            self._barra(ax, 0, topo - 0.78 / n, 0.014, 0.78 / n, cor if ligado else T['linha'])
+            self._texto(ax, 0.06, topo, nome, 8.5, T['tinta'] if ligado else T['texto2'],
+                        peso='bold' if ligado else 'normal', blit=True)
+            self._texto(ax, 0.06, topo, descricao, 7, T['texto3'], dy=-10.5, blit=True)
+            self._texto(ax, 1, topo, valor, 8.5, cor if ligado else T['texto3'], ha='right',
+                        peso='bold' if ligado else 'normal', blit=True)
 
     # --- fim do treino e início ---
 
