@@ -471,8 +471,10 @@ class SimuladorAprendizado(SimuladorBase):
         self.fig.canvas.restore_region(self._bg)
         if self.seguir and lider is not None:
             alvo = np.array([self.carrinhos[lider].x, self.carrinhos[lider].y])
-            # a câmera persegue o líder com atraso, para a troca de líder não dar um salto
-            self._camera = alvo if self._camera is None else self._camera + (alvo - self._camera) * 0.12
+            # a câmera persegue o líder com atraso, para a troca de líder não dar um salto;
+            # o atraso é por passo de simulação, senão em 8x o carro sai da tela
+            k = 1 - 0.88 ** self.VELOCIDADES[self.idx_velocidade]
+            self._camera = alvo if self._camera is None else self._camera + (alvo - self._camera) * k
             self._vista = (self._camera[0], self._camera[1], self._zoom_seguir)
             self._aplicar_vista()
             self.ax_pista.draw(self.fig.canvas.get_renderer())
