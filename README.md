@@ -41,7 +41,8 @@ bottom left tracks that distance, in laps, for every generation; the dotted line
 The two panels on the right follow the leader as it drives. *AI commands* shows what its network is doing right
 now: steering, throttle (gas above 0.5, brake below) and speed. After the first lap, the red mark on the speed bar is
 the minimum speed; below it the car loses points. *Events* lights up whatever is earning or costing the leader points
-at that moment: speed, a completed lap, getting too close to a wall, driving the wrong way or going too slow.
+at that moment: speed, a completed lap, getting too close to a wall, driving the wrong way or going too slow
+([how a car is scored](#how-a-car-is-scored)).
 
 ## Four ways to learn
 
@@ -143,6 +144,67 @@ points, and the editor writes `tracks/custom.json`.
 
 156 weights in total. Population size, rewards, penalties and car physics are all in `config.json`; the code
 layout, the track format and how the executable is built are in [docs/development.md](docs/development.md).
+
+## How a car drives
+
+Every simulation step, the two outputs move the car:
+
+| Output | Effect per step |
+|---|---|
+| Steer | The heading turns by up to 12°, in proportion to the output (0.5 turns 6°). Turning does not depend on speed, so a stopped car can spin in place |
+| Throttle | No middle ground: above 0.5 the speed goes up by 0.025, below it goes down by 0.025. Speed stays between 0 and 1 unit per step |
+
+Then the car moves straight ahead, along its heading, by its speed. Every car starts at rest and needs 40 steps of
+full throttle to reach top speed, and 40 steps of braking to stop again (on Interlagos, 1 unit is 20 m). With no
+coasting, the only way to hold a speed is to alternate gas and brake. Speed is also the eighth input, so the
+network knows how fast it is going when it decides.
+
+## How a car is scored
+
+The score is what the cars learn, so every rule closes a cheap way to earn points. It is the sum of what a car
+earns and loses every step, plus lap rewards, and the rules change after the first lap: before it, the goal is to
+get round; after it, to get round fast. All the numbers below come from `config.json`.
+
+### Every step
+
+| Rule | Points | When |
+|---|---|---|
+| Progress | +15 for every new centreline point reached, × a speed factor from 0.2 (stopped) to 1 (top speed). Only new ground counts | Always |
+| Wall distance | +3 × shortest sensor reading × speed. Small on purpose: a tie-breaker | Always |
+| Speed | Above a minimum speed, up to +8 per step; below it, up to −4 per step, in proportion to the gap. The minimum starts at 20% of top speed and rises 5 points per lap (90% at most); both weights grow by 2 per lap. It is the red mark on the speed bar | After lap 1 |
+| Wall ahead | Up to −4 per step when one of the three front sensors (−22.5°, 0°, 22.5°) sees a wall closer than one track width; more the closer it is | After lap 1 |
+| Wrong way | When the car points against the track direction, nothing it earns in that step counts. After lap 1 it also loses up to 12 per step: little when sideways, 12 when facing backwards | Always |
+
+On lap 5, for example, the minimum speed is 40%, top speed earns 16 per step and standing still costs 12.
+
+### Every lap
+
+A lap counts only if the car crosses the finish line after covering at least 70% of the centreline and getting at
+least 5 units away from the start, so driving back and forth over the line earns nothing.
+
+| Reward | Points |
+|---|---|
+| Lap | +1,000 |
+| Lap time | +800 × record ÷ lap time: 800 for matching the record, 400 for taking twice as long. Before there is a record, the reference is 200 steps; every faster lap becomes the new record |
+| Personal best | +1,000 × fraction of time cut × laps completed × 2. Cutting 10% on lap 5 is worth 1,000 |
+
+### Leaving the race
+
+| Reason | Rule |
+|---|---|
+| Off track | The car touches the wall: −800 and it stops |
+| No progress | Every 40 steps the car must have moved at least 10 centreline points forward, otherwise it stops. Without this, spinning in place would be a valid strategy. Each car starts this count at a random step so they are not all checked at once |
+| Continuous point loss | The score fell by more than 40 in the last 40 steps (25 after lap 1) and the total is negative. A safety net that rarely fires with the current weights |
+
+### Final score
+
+When the generation ends, a car that finished at least one lap has its score multiplied by record ÷ its best lap.
+The code clamps this factor between 0.4 and 2.5, but the record already includes this generation's laps, so in
+practice it lies between 0.4 and 1: the record holder keeps its score and a car twice as slow keeps half. Finishing
+a lap stops being enough; it has to be fast.
+
+The *Events* panel shows these rules firing for the leader as it drives: *Progress*, *LAP!*, *RECORD!*, *Wall!*,
+*Wrong way!*.
 
 ## Why not NEAT-Python or ML-Agents?
 

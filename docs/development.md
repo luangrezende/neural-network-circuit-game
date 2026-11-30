@@ -68,11 +68,14 @@ All simulation parameters live in `config.json`:
 
 | Section | Key parameters |
 |---|---|
-| `carros` | max speed, turn angle, car size |
+| `carros` | max speed, speed change per step (acceleration and braking), turn angle, car size |
 | `deteccao_volta` | how far from the line and how much of the lap counts as a lap |
-| `simulacao` | population size, target laps, survivors and newcomers for the genetic algorithm |
-| `recompensas` | weights for centreline adherence, speed, lap progress |
-| `penalidades` | collision penalty, wrong-way penalty, slow-car penalty |
+| `simulacao` | population size, target laps, survivors and newcomers for the genetic algorithm, no-progress window |
+| `recompensas` | weights for wall distance, speed, centreline progress; lap reward, lap-time bonus, personal-best bonus |
+| `penalidades` | off-track, wall-ahead, wrong-way and too-slow penalties, how they grow per lap, continuous-loss rule |
+
+What each reward and penalty does, with the current values, is in
+[How a car is scored](../README.md#how-a-car-is-scored).
 | `visualizacao` | sensor rays on at start |
 | `tema`, `cores_origem` | window colours, car colour per origin |
 | `cores_ui` | track editor colours and the per-car event log |
