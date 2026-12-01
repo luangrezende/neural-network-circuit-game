@@ -70,7 +70,7 @@ genetic algorithm and the evolution strategy each miss once in 250 generations: 
 lot, which is part of what is worth watching. Reproduce it with
 `python benchmark.py --seeds 1 2 3 --max-gens 250`.
 
-## Getting started
+## Quick start
 
 ### Windows executable
 
