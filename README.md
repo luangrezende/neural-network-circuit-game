@@ -3,7 +3,7 @@
 [![Download](https://img.shields.io/github/v/release/luangrezende/neural-network-circuit-game?label=Download%20Windows%20EXE&style=for-the-badge&logo=github&color=2ea043)](https://github.com/luangrezende/neural-network-circuit-game/releases/latest)
 
 Watch 80 cars learn to drive Interlagos, or a track you draw, and switch between four learning algorithms while it
-runs to see how each one finds better drivers. About 2,700 lines of Python and NumPy, with no deep-learning
+runs to see how each one finds better drivers. About 2,600 lines of Python and NumPy, with no deep-learning
 framework.
 
 ![Generations on Interlagos: car colours show where each network came from](docs/media/v2-interlagos.gif)
