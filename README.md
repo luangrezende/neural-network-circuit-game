@@ -11,6 +11,20 @@ framework.
 *Interlagos, genetic algorithm. White cars survived from the last generation, blue ones are mutated copies, lilac
 ones mix two parents and orange ones are brand new. The green car is the leader.*
 
+`benchmark.py` runs the four algorithms below (see [Four ways to learn](#four-ways-to-learn)) without a window. On Interlagos, 3 seeds each, up to 250 generations:
+
+| Algorithm | First lap, generation (seeds 1 / 2 / 3) | 10 laps, generation (seeds 1 / 2 / 3) |
+|---|---|---|
+| Random search | never (best car: 8% of a lap) | never |
+| Hill climbing | 69 / 123 / 38 | 75 / 125 / 56 |
+| Genetic algorithm | 109 / 114 / never (64% of a lap) | 163 / 124 / never |
+| Evolution strategy | 248 / 220 / 124 | never (4.6 laps) / 227 / 182 |
+
+Random search never gets past the first corner. On this track the simple hill climber is the fastest, and the
+genetic algorithm and the evolution strategy each miss once in 250 generations: one seed can change the result a
+lot, which is part of what is worth watching. Reproduce it with
+`python benchmark.py --seeds 1 2 3 --max-gens 250`.
+
 Every car is a small neural network reading seven distance sensors. The whole population drives at once; when the
 last car stops, each one gets a score and the chosen algorithm builds the next 80 networks from those scores. There
 is no backpropagation: weights only change by copying, mixing and adding noise.
@@ -55,20 +69,6 @@ score; only the step from one generation to the next changes.
 | `2` | Hill climbing | One champion, 79 copies of it with random noise. The best car becomes the next champion |
 | `3` | Genetic algorithm | The 10 best survive; 60 children copy or mix two of them with mutation; 10 random newcomers keep variety. Noise grows when progress stalls |
 | `4` | Evolution strategy | One centre network and 79 noisy versions of it. The new centre is a weighted average of the 10 best, so it moves in the direction that raised the score: a gradient estimate without backpropagation |
-
-`benchmark.py` runs them without a window. On Interlagos, 3 seeds each, up to 250 generations:
-
-| Algorithm | First lap, generation (seeds 1 / 2 / 3) | 10 laps, generation (seeds 1 / 2 / 3) |
-|---|---|---|
-| Random search | never (best car: 8% of a lap) | never |
-| Hill climbing | 69 / 123 / 38 | 75 / 125 / 56 |
-| Genetic algorithm | 109 / 114 / never (64% of a lap) | 163 / 124 / never |
-| Evolution strategy | 248 / 220 / 124 | never (4.6 laps) / 227 / 182 |
-
-Random search never gets past the first corner. On this track the simple hill climber is the fastest, and the
-genetic algorithm and the evolution strategy each miss once in 250 generations: one seed can change the result a
-lot, which is part of what is worth watching. Reproduce it with
-`python benchmark.py --seeds 1 2 3 --max-gens 250`.
 
 ## Quick start
 
