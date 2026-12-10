@@ -35,7 +35,7 @@ class RedeNeuralCarrinho:
         saida = _sigmoid(np.einsum('ni,nij->nj', oculta, W2) + b2)
 
         acoes = np.empty((len(redes), 2), dtype=np.float64)
-        acoes[:, 0] = (saida[:, 0] - 0.5) * 2.0  # volante: -1 esquerda, +1 direita
+        acoes[:, 0] = (saida[:, 0] - 0.5) * 2.0  # volante: +1 esquerda, -1 direita
         acoes[:, 1] = saida[:, 1]  # acelerador: acima de 0,5 acelera, abaixo freia
         return acoes
 
